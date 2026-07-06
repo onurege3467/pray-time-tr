@@ -1,0 +1,55 @@
+{
+  "name": "pray-time-tr",
+  "version": "0.1.0",
+  "description": "Türkiye için namaz vakitleri / Prayer times for Turkey (Diyanet method)",
+  "type": "module",
+  "main": "./dist/cjs/index.js",
+  "module": "./dist/esm/index.js",
+  "types": "./dist/esm/index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./dist/esm/index.js",
+      "require": "./dist/cjs/index.js",
+      "types": "./dist/esm/index.d.ts"
+    }
+  },
+  "files": ["dist", "README.md"],
+  "scripts": {
+    "build": "npm run build:esm && npm run build:cjs",
+    "build:esm": "tsc -p tsconfig.esm.json",
+    "build:cjs": "tsc -p tsconfig.cjs.json",
+    "postbuild": "node -e \"require('fs').writeFileSync('dist/cjs/package.json','{\\\"type\\\":\\\"commonjs\\\"}')\"",
+    "prepublishOnly": "npm run build",
+    "test": "node --test test/test.mjs",
+    "version": "git add -A src",
+    "postversion": "git push && git push --tags"
+  },
+  "keywords": [
+    "namaz",
+    "vakitleri",
+    "prayer-times",
+    "turkey",
+    "diyanet",
+    "islam",
+    "ezan"
+  ],
+  "license": "MIT",
+  "author": "Onur Ege <onurege3467@gmail.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/onurege3467/pray-time-tr.git"
+  },
+  "bugs": {
+    "url": "https://github.com/onurege3467/pray-time-tr/issues"
+  },
+  "homepage": "https://github.com/onurege3467/pray-time-tr#readme",
+  "engines": {
+    "node": ">=18"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.0"
+  }
+}
