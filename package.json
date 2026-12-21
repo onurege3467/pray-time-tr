@@ -1,6 +1,6 @@
 {
   "name": "pray-time-tr",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Türkiye için namaz vakitleri / Prayer times for Turkey (Diyanet method)",
   "type": "module",
   "main": "./dist/cjs/index.js",
@@ -13,7 +13,10 @@
       "types": "./dist/esm/index.d.ts"
     }
   },
-  "files": ["dist", "README.md"],
+  "files": [
+    "dist",
+    "README.md"
+  ],
   "scripts": {
     "build": "npm run build:esm && npm run build:cjs",
     "build:esm": "tsc -p tsconfig.esm.json",
