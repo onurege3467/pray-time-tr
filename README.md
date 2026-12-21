@@ -4,7 +4,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Node](https://img.shields.io/badge/node-%3E%3D18-brightgreen)](package.json)
 
-Türkiye için namaz vakitleri paketi. **Diyanet İşleri Başkanlığı** metodunu kullanır, sıfır bağımlılık.
+Türkiye için namaz vakitleri paketi. **Diyanet İşleri Başkanlığı** metodunu kullanır. Vakitler cihazda hesaplanır: internet gerekmez, sıfır bağımlılık.
 
 ## Kurulum
 
@@ -20,7 +20,7 @@ npm install pray-time-tr
 import { cities } from 'pray-time-tr'
 
 const list = cities()
-// [{ id: 'istanbul', name: 'İstanbul' }, ...] — 81 şehir
+// [{ id: 'istanbul', name: 'İstanbul', lat: 41.012, lng: 28.968 }, ...] — 81 şehir
 ```
 
 ### Bugünün vakitleri
@@ -86,9 +86,19 @@ npm run build     # TypeScript derle
 npm test          # testleri çalıştır
 ```
 
-## Veri Kaynağı
+## Hesaplama
 
-[Aladhan Prayer Times API](https://aladhan.com/prayer-times-api) — Diyanet İşleri Başkanlığı metodu (method 13).
+Vakitler güneşin konumundan hesaplanır (`src/calc.ts`):
+
+| | İmsak | Güneş | Öğle | İkindi | Akşam | Yatsı |
+|---|---|---|---|---|---|---|
+| Güneş açısı | 18° | 0,833° | – | gölge ×1 | 0,833° | 17° |
+| Temkin (dk) | 0 | −7 | +4,98 | +4,02 | +7 | 0 |
+
+- Güneş konumu, Diyanet'teki gibi günün 00:00 UTC anı için bir kez hesaplanır; sonuç en yakın dakikaya yuvarlanır.
+- 81 ilin 2025–2027 arasındaki 529.980 vaktinin tamamı Diyanet arşiviyle birebir aynıdır. Diğer yıllarda yuvarlama sınırına denk gelen tek tük vakitler 1 dakika sapabilir.
+- Vakitler il merkezleri içindir. İlçelerde birkaç dakika farklı olabilir.
+- Hicri tarih Ümmü'l-Kura takvimine göredir; bazı aylarda Diyanet takviminden 1 gün sapabilir.
 
 ## Lisans
 

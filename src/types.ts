@@ -32,6 +32,10 @@ export interface City {
   id: string
   /** Görünen ad (örn. "İstanbul") */
   name: string
+  /** İl merkezinin enlemi */
+  lat: number
+  /** İl merkezinin boylamı */
+  lng: number
 }
 
 /** Şu anki vakit bilgisi */

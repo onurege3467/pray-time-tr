@@ -1,24 +1,10 @@
 import type { PrayerTimes, VakitName, VakitString, City, CurrentPrayer } from './types.js'
 import CITIES from './cities.js'
+import { METHOD, calculate } from './calc.js'
 
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
-
-const API_BASE = 'https://api.aladhan.com/v1/timingsByCity'
-const DIYANET_METHOD = 13 // Diyanet İşleri Başkanlığı (Türkiye)
-const TIMEZONE = 'Europe/Istanbul'
-
-/** Aladhan API field → bizim key mapping */
-const VAKIT_MAP: Record<string, VakitName> = {
-  Imsak: 'imsak',
-  Fajr: 'imsak',
-  Sunrise: 'gunes',
-  Dhuhr: 'ogle',
-  Asr: 'ikindi',
-  Maghrib: 'aksam',
-  Isha: 'yatsi',
-}
 
 const VAKIT_ORDER: VakitName[] = ['imsak', 'gunes', 'ogle', 'ikindi', 'aksam', 'yatsi']
 
@@ -28,6 +14,33 @@ const VAKIT_ORDER: VakitName[] = ['imsak', 'gunes', 'ogle', 'ikindi', 'aksam', '
 
 function pad(n: number): string {
   return n.toString().padStart(2, '0')
+}
+
+const HIJRI = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura-nu-latn', {
+  timeZone: 'UTC', day: '2-digit', month: '2-digit', year: 'numeric',
+})
+const LOCAL = new Intl.DateTimeFormat('en-u-ca-gregory-nu-latn', {
+  timeZone: METHOD.timezone, hourCycle: 'h23',
+  day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit',
+})
+
+function parts(fmt: Intl.DateTimeFormat, ms: number): Record<string, string> {
+  return Object.fromEntries(fmt.formatToParts(ms).map((p) => [p.type, p.value]))
+}
+
+/** Türkiye'de bugünün tarihi */
+function today(): { day: string; month: string; year: string } {
+  const { day, month, year } = parts(LOCAL, Date.now())
+  return { day, month, year }
+}
+
+/** "DD-MM-YYYY" → UTC gece yarısı (ms); geçersizse hata fırlatır */
+function parseDate(date: string): number {
+  const [, d, m, y] = (/^(\d{2})-(\d{2})-(\d{4})$/.exec(date) ?? []).map(Number)
+  const ms = Date.UTC(y, m - 1, d)
+  const parsed = new Date(ms)
+  if (parsed.getUTCDate() !== d || parsed.getUTCMonth() !== m - 1) throw new Error(`Geçersiz tarih: ${date}`)
+  return ms
 }
 
 /** Saat string'ini (HH:MM) dakika cinsinden döndürür */
@@ -60,7 +73,7 @@ export function cities(): City[] {
 }
 
 /**
- * Belirtilen şehir ve tarih için namaz vakitlerini getirir.
+ * Belirtilen şehir ve tarih için namaz vakitlerini çevrimdışı hesaplar.
  *
  * @param cityId  Şehir ID'si (örn. "istanbul", "ankara")
  * @param date    "DD-MM-YYYY" formatında tarih (opsiyonel, varsayılan: bugün)
@@ -69,36 +82,20 @@ export async function getTimes(cityId: string, date?: string): Promise<PrayerTim
   const city = CITIES.find((c) => c.id === cityId)
   if (!city) throw new Error(`Geçersiz şehir: ${cityId}`)
 
-  const datePath = date ? `/${date}` : ''
-  const params = new URLSearchParams({
-    city: city.name,
-    country: 'Turkey',
-    method: String(DIYANET_METHOD),
-    timezonestring: TIMEZONE,
-  })
-
-  const res = await fetch(`${API_BASE}${datePath}?${params}`)
-  if (!res.ok) throw new Error(`API hatası: ${res.status}`)
-
-  const body = await res.json()
-  const data = body.data
-  const timings = data.timings as Record<string, string>
-
-  const vakit: Record<string, string> = {}
-  for (const [apiKey, ourKey] of Object.entries(VAKIT_MAP)) {
-    if (timings[apiKey]) vakit[ourKey] = timings[apiKey]
+  if (!date) {
+    const { day, month, year } = today()
+    date = `${day}-${month}-${year}`
   }
+  const ms = parseDate(date)
+  // Öğlen UTC'deki yerel saat → o günün UTC farkı (2016 öncesi yaz saati dahil)
+  const tzOffset = Number(parts(LOCAL, ms + 12 * 3600000).hour) - 12
+  const hijri = parts(HIJRI, ms)
 
   return {
-    imsak: vakit['imsak'] ?? '',
-    gunes: vakit['gunes'] ?? '',
-    ogle: vakit['ogle'] ?? '',
-    ikindi: vakit['ikindi'] ?? '',
-    aksam: vakit['aksam'] ?? '',
-    yatsi: vakit['yatsi'] ?? '',
-    date: data.date.gregorian.date,
-    hijriDate: data.date.hijri.date,
-    timestamp: Number(data.date.timestamp),
+    ...calculate(ms, city.lat, city.lng, tzOffset),
+    date,
+    hijriDate: `${hijri.day}-${hijri.month}-${hijri.year}`,
+    timestamp: ms / 1000 + 4 * 3600, // 04:00 UTC — önceki sürümlerle aynı
   }
 }
 
@@ -119,21 +116,14 @@ export async function getMonth(cityId: string, month?: number, year?: number): P
   const city = CITIES.find((c) => c.id === cityId)
   if (!city) throw new Error(`Geçersiz şehir: ${cityId}`)
 
-  const now = new Date()
-  const m = month ?? now.getMonth() + 1
-  const y = year ?? now.getFullYear()
-  const daysInMonth = new Date(y, m, 0).getDate()
+  const now = today()
+  const m = month ?? Number(now.month)
+  const y = year ?? Number(now.year)
+  const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate()
 
-  // Seri çağrı — paralel yapınca API rate-limit atıyor
-  const results: PrayerTimes[] = []
-  for (let d = 1; d <= daysInMonth; d++) {
-    try {
-      results.push(await getTimes(cityId, `${pad(d)}-${pad(m)}-${y}`))
-    } catch {
-      // Tek gün hatası → atla
-    }
-  }
-  return results
+  return Promise.all(
+    Array.from({ length: daysInMonth }, (_, i) => getTimes(cityId, `${pad(i + 1)}-${pad(m)}-${y}`)),
+  )
 }
 
 /**
